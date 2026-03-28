@@ -30,65 +30,27 @@ class Calibrator:
 
     def run(self) -> bool:
         import pyautogui
-        from PIL import Image
 
-        print("\n[Calibration] A screenshot window will open.")
-        print("  Click 1: center of the TOP-LEFT letter tile (the 'N' tile in your game)")
-        print("  Click 2: center of the BOTTOM-RIGHT letter tile")
-        print("  Press ESC to cancel.\n")
+        print("\n[Calibration] Hover-and-press mode.")
+        print("  1. Switch to the game window.")
+        print("  2. Hover your mouse over the CENTER of the TOP-LEFT tile, then come back")
+        print("     here and press Enter.")
+        print("  3. Do the same for the BOTTOM-RIGHT tile.")
+        print("  (Type 'q' and Enter at any prompt to cancel.)\n")
 
-        # Take full screenshot
-        pil_img = pyautogui.screenshot()
-        screenshot = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+        coords = []
+        labels = ["TOP-LEFT", "BOTTOM-RIGHT"]
+        for label in labels:
+            input(f"  Hover over the {label} tile center, then press Enter... ")
+            x, y = pyautogui.position()
+            print(f"  Recorded {label}: ({x}, {y})")
+            coords.append((x, y))
 
-        # Resize for display
-        h, w = screenshot.shape[:2]
-        scale = min(1.0, 1400 / w)
-        disp_w, disp_h = int(w * scale), int(h * scale)
-        display = cv2.resize(screenshot, (disp_w, disp_h))
-
-        self._clicks = []
-        self._display = display.copy()
-        self._scale = scale
-
-        win = "Calibration — click TOP-LEFT then BOTTOM-RIGHT tile center (ESC=cancel)"
-        cv2.namedWindow(win, cv2.WINDOW_NORMAL)
-        cv2.resizeWindow(win, disp_w, disp_h)
-        cv2.setMouseCallback(win, self._on_click)
-
-        prompts = [
-            "Click CENTER of TOP-LEFT letter tile",
-            "Click CENTER of BOTTOM-RIGHT letter tile",
-        ]
-
-        while len(self._clicks) < 2:
-            img = self._display.copy()
-            for pt in self._clicks:
-                cv2.circle(img, pt, 10, (0, 255, 0), -1)
-            idx = min(len(self._clicks), 1)
-            cv2.putText(img, prompts[idx], (20, 50),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 200, 255), 2)
-            cv2.imshow(win, img)
-            key = cv2.waitKey(50)
-            if key == 27:
-                cv2.destroyAllWindows()
-                return False
-
-        cv2.destroyAllWindows()
-
-        # Convert display coords to screen coords
-        s = self._scale
-        tl = (int(self._clicks[0][0] / s), int(self._clicks[0][1] / s))
-        br = (int(self._clicks[1][0] / s), int(self._clicks[1][1] / s))
-
+        tl, br = coords[0], coords[1]
         self._compute(tl, br)
         self._save()
         print("[Calibration] Complete.")
         return True
-
-    def _on_click(self, event, x, y, flags, param):
-        if event == cv2.EVENT_LBUTTONDOWN and len(self._clicks) < 2:
-            self._clicks.append((x, y))
 
     def _compute(self, tl, br):
         rows, cols = self.rows, self.cols
