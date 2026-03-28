@@ -47,28 +47,42 @@ def build_trie(min_len: int = 3) -> Trie:
 
 
 def _load_words():
+    import os
+
+    # Try a local words.txt first (drop any word list here)
+    local_path = os.path.join(os.path.dirname(__file__), "words.txt")
+    if os.path.exists(local_path):
+        print(f"[Dictionary] Source: {local_path}")
+        with open(local_path, encoding="utf-8", errors="ignore") as f:
+            return f.readlines()
+
     # Try NLTK first (comes with Anaconda)
     try:
         import nltk
         try:
             from nltk.corpus import words as nltk_words
-            return nltk_words.words()
+            w = nltk_words.words()
+            print("[Dictionary] Source: NLTK corpus")
+            return w
         except LookupError:
             nltk.download("words", quiet=True)
             from nltk.corpus import words as nltk_words
-            return nltk_words.words()
-    except Exception:
-        pass
+            w = nltk_words.words()
+            print("[Dictionary] Source: NLTK corpus (just downloaded)")
+            return w
+    except Exception as e:
+        print(f"[Dictionary] NLTK unavailable: {e}")
 
     # Try system word file (Linux/Mac)
-    import os
     for path in ["/usr/share/dict/words", "/usr/dict/words"]:
         if os.path.exists(path):
+            print(f"[Dictionary] Source: {path}")
             with open(path) as f:
                 return f.readlines()
 
     # Last resort: minimal built-in list (only for testing)
-    print("[Dictionary] WARNING: using tiny fallback word list.")
+    print("[Dictionary] WARNING: using tiny fallback word list — words WILL NOT be found!")
+    print("[Dictionary] FIX: place a words.txt file next to main.py")
     return FALLBACK_WORDS
 
 

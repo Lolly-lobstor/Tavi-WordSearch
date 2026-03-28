@@ -25,6 +25,8 @@ def parse_args():
     p.add_argument("--dry-run",     action="store_true")
     p.add_argument("--manual",      action="store_true")
     p.add_argument("--min-len",     type=int, default=config.MIN_WORD_LENGTH)
+    p.add_argument("--save-crops",  action="store_true",
+                   help="Save cell crop images to debug_crops/ for OCR debugging")
     return p.parse_args()
 
 
@@ -32,7 +34,8 @@ def read_current_grid(args, cal):
     if args.manual:
         from letter_detection import _manual_input
         return _manual_input([[None]*args.cols for _ in range(args.rows)], args.rows, args.cols)
-    return read_grid(cal.cell_centers, cal.cell_size, args.rows, args.cols)
+    return read_grid(cal.cell_centers, cal.cell_size, args.rows, args.cols,
+                     save_debug=args.save_crops)
 
 
 def main():
@@ -59,6 +62,10 @@ def main():
     if args.dry_run:
         grid = read_current_grid(args, cal)
         show_detected_grid(grid, cal.cell_centers, cal.cell_size)
+        all_letters = [cell for row in grid for cell in row]
+        unknown = all_letters.count('?')
+        if unknown > 0:
+            print(f"[Debug] Grid has {unknown}/{len(all_letters)} unknown ('?') cells — OCR may be failing")
         words = solve(grid, trie, min_len=args.min_len)
         print(f"Found {len(words)} words:")
         for word, path in words:
@@ -75,6 +82,12 @@ def main():
         # Read current grid state
         grid = read_current_grid(args, cal)
         show_detected_grid(grid, cal.cell_centers, cal.cell_size)
+
+        # Sanity-check OCR output
+        all_letters = [cell for row in grid for cell in row]
+        unknown = all_letters.count('?')
+        if unknown > 0:
+            print(f"[Debug] Grid has {unknown}/{len(all_letters)} unknown ('?') cells — OCR may be failing")
 
         # Solve
         words = solve(grid, trie, min_len=args.min_len)

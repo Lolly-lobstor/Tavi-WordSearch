@@ -9,8 +9,26 @@ import cv2
 import pyautogui
 
 
+def save_debug_crops(crops, rows, cols, folder="debug_crops"):
+    """Save all cell crops to disk so you can inspect what OCR receives."""
+    import os
+    os.makedirs(folder, exist_ok=True)
+    for r in range(rows):
+        for c in range(cols):
+            crop = crops[r][c]
+            if crop is not None and crop.size > 0:
+                gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+                enlarged = cv2.resize(gray, (96, 96), interpolation=cv2.INTER_CUBIC)
+                _, thresh_inv = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+                _, thresh_norm = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+                cv2.imwrite(f"{folder}/r{r}c{c}_raw.png", enlarged)
+                cv2.imwrite(f"{folder}/r{r}c{c}_inv.png", thresh_inv)
+                cv2.imwrite(f"{folder}/r{r}c{c}_norm.png", thresh_norm)
+    print(f"[Debug] Saved cell crops to '{folder}/' — check these to verify OCR input")
+
+
 def read_grid(cell_centers: np.ndarray, cell_size: float,
-              rows: int, cols: int) -> list[list[str]]:
+              rows: int, cols: int, save_debug: bool = False) -> list[list[str]]:
     """
     Screenshot the screen, crop each cell, OCR the letter.
     Returns 2D list of uppercase letters.
@@ -36,6 +54,9 @@ def read_grid(cell_centers: np.ndarray, cell_size: float,
             crop = screenshot[y1:y2, x1:x2]
             row_crops.append(crop)
         crops.append(row_crops)
+
+    if save_debug:
+        save_debug_crops(crops, rows, cols)
 
     # Try OCR methods
     letters = _ocr_easyocr(crops, rows, cols)
@@ -74,15 +95,17 @@ def _ocr_easyocr(crops, rows, cols):
 def _easyocr_single(reader, crop):
     if crop.size == 0:
         return '?'
-    # Preprocess: grayscale, enlarge, threshold
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
     enlarged = cv2.resize(gray, (96, 96), interpolation=cv2.INTER_CUBIC)
-    _, thresh = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    result = reader.readtext(thresh, detail=1, allowlist='ABCDEFGHIJKLMNOPQRSTUVWXYZ')
-    if result:
-        text = result[0][1].strip().upper()
-        if text:
-            return text[0]
+    # Try normal (dark letters on light bg) then inverted
+    for flag in (cv2.THRESH_BINARY + cv2.THRESH_OTSU,
+                 cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU):
+        _, thresh = cv2.threshold(enlarged, 0, 255, flag)
+        result = reader.readtext(thresh, detail=1, allowlist='ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+        if result:
+            text = result[0][1].strip().upper()
+            if text:
+                return text[0]
     return '?'
 
 
@@ -110,11 +133,13 @@ def _tesseract_single(pytesseract, crop):
         return '?'
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
     enlarged = cv2.resize(gray, (96, 96), interpolation=cv2.INTER_CUBIC)
-    _, thresh = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     config_str = '--psm 10 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-    text = pytesseract.image_to_string(thresh, config=config_str).strip().upper()
-    if text:
-        return text[0]
+    for flag in (cv2.THRESH_BINARY + cv2.THRESH_OTSU,
+                 cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU):
+        _, thresh = cv2.threshold(enlarged, 0, 255, flag)
+        text = pytesseract.image_to_string(thresh, config=config_str).strip().upper()
+        if text:
+            return text[0]
     return '?'
 
 
